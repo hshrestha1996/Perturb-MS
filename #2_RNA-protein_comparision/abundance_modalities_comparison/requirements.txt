@@ -1,0 +1,8 @@
+# Versions used for the manuscript analysis (Python 3.12.7).
+# Newer versions should work; exact pins reproduce the files byte for byte.
+numpy==1.26.4
+pandas==2.3.3
+scipy==1.16.3
+matplotlib==3.9.2
+# only needed for notebooks/modalities_comparison.ipynb
+jupyterlab

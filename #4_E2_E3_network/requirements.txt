@@ -1,0 +1,7 @@
+# Python 3.12.7. Versions used to produce the results in output/.
+numpy==1.26.4
+pandas==2.3.3
+matplotlib==3.9.2
+openpyxl==3.1.5
+PyYAML==6.0.3
+pytest

@@ -1,0 +1,125 @@
+# E2 -> E3 -> substrate network analysis: every analysis setting.
+#
+# UPPER-CASE keys are analysis settings. All of them are copied into run_manifest.json and hashed
+# into the settings ID that names the run folder (<OUT_ROOT>/<date>_STRING<score>_<settings-id>/),
+# so runs with different settings never overwrite each other. The values below reproduce output/.
+#
+# File names are relative to paths.input_dir; OUT_ROOT is relative to paths.output_dir.
+# The `paths` block is not part of the settings ID, so moving the data does not rename the run.
+
+paths:
+  input_dir: input
+  output_dir: output
+
+# ======================================== INPUT FILES ========================================
+PROT_DE_FILE: perturb_SCP_1017_allKO_75MV_limma_ttest_v2.0.0_wide.csv   # single-KO Perturb-MS (limma, KO vs NTC)
+ANNOTATION_FILE: Protein_annotation.csv                                  # UniProt accession -> gene, description
+STRING_LINKS: 9606.protein.links.detailed.v12.0.txt                      # STRING v12, Homo sapiens (scripts/download_string.py)
+STRING_INFO: 9606.protein.info.v12.0.txt
+STRING_ALIASES: 9606.protein.aliases.v12.0.txt     # optional: rescues proteins whose symbol is not a STRING name
+RNA_DE_FILE: scRNA_limma_correct_log2FC_WIDE_75MV_rmENSG_v1.0.0_formatted.csv   # Perturb-seq (step 6); null = skip
+DKO_DE_FILE: merged_DE_double_KO.csv               # double-KO Perturb-MS (step 7); null = skip
+BULK_FILE: Bulk_Hela_proteome_SP19_norm_sta_v1.0.1.xlsx   # bulk HeLa Perturb-MS (Part 9); read only if USE_BULK
+
+# ======================================== NAMES AND IDENTIFIERS ========================================
+DE_SUFFIX_PATTERN: 'DE_limma_with_NA_(.+?)_vs_NTC_?$'   # column suffix -> KO name (all three DE tables)
+KO_SUFFIX_PATTERN: '(_homolog)?(_ND)?$'                 # removed from a KO name to get its gene symbol
+KO_GENE_OVERRIDES: {}                                   # KO -> gene symbol where that is not enough, e.g. {X_homolog: Y}
+GENE_COL: null                                          # gene column in ANNOTATION_FILE; null = auto-detect
+EXOGENOUS_GENES: [mNeonGreen, Cas9, Puromycin]          # reporter/selection proteins: kept in tables, never hits
+
+# ======================================== E3 ANNOTATION ========================================
+E3_PATTERN: '(?<![A-Za-z0-9])E3 '   # protein description contains "E3 " as a word
+EXTRA_E3_GENES: []                  # E3s whose description lacks "E3 ", e.g. [UBE3A, UBE3B, UBE3C]
+
+# ======================================== STRING ========================================
+STRING_MIN_SCORE: 150   # combined score: 150 low, 400 medium, 700 high, 900 highest confidence
+
+# ======================================== LAYER 1: E2 -> E3 ========================================
+E3_CUTOFFS:
+  p_cutoff: 0.5         # exploratory; compare with the chance numbers in E3_hit_counts_vs_chance.csv
+  direction: up         # up = higher in KO, down = lower, both
+
+# ======================================== LAYER 2: E2 -> SUBSTRATE ========================================
+SUB_CUTOFFS:
+  p_cutoff: 0.05        # limma P-value
+  min_log2fc: 0.2       # |log2FC| floor; 0 = none
+  fdr_cutoff: null      # e.g. 0.1 to also require FDR < 0.1
+  min_valid_frac: 0.5   # quantified in >= 50% of the KO cells; 0 = off
+  direction: up         # loss of an E2/E3 -> its substrates accumulate
+DUB_KOS: [ATXN3, OTUB1, UCHL3, UCHL5, USP14]   # deubiquitinases: substrates expected DOWN (step 4.5)
+POSITIVE_CONTROLS: {ATG3: [SQSTM1, GABARAPL2]} # KO -> proteins known to accumulate
+
+# ======================================== LAYER 3: NETWORK ========================================
+LAYER_DIRECT_FIRST: false   # true: substrates with a STRING link to the KO are ranked before E3-only ones
+ZOOM_KO: UBE2L3             # KO drawn on its own at a larger size (and audited in appendix A)
+
+# ======================================== EVIDENCE 1: PERTURB-SEQ ========================================
+RNA_P_CUTOFF: 0.05          # RNA counts as changed if P < this ...
+RNA_MIN_LOG2FC: 0.1         # ... and |RNA log2FC| >= this (0 = P alone)
+RNA_MIN_MEAN: 0.1           # "not changed" needs the gene to be detected: mean expression (NTC or KO) >= this
+RNA_KO_MAP: {}              # proteome KO -> Perturb-seq KO, if not the KO gene symbol
+RNA_FEATURE_EXCLUDE: '\.g\d+$|^NTC\d*$'   # guide-capture features in the Perturb-seq table
+
+# ======================================== EVIDENCE 2: DOUBLE-KO PERTURB-MS ========================================
+DKO_P_CUTOFF: 1.0           # double-KO change counts if P < this (1 = direction only) ...
+DKO_MIN_LOG2FC: 0.0         # ... and |log2FC| >= this, in the same direction as the single KO
+DKO_SUFFIX: _double         # double-KO comparison of a KO = "<KO gene><DKO_SUFFIX>" (the "A+B" pairs are not used)
+DKO_KO_MAP: {}              # proteome KO -> double-KO comparison, if the default name is wrong
+
+# ======================================== PART 9: PPI AND BULK PERTURB-MS ========================================
+USE_BULK: false             # true: bulk Perturb-MS (BULK_FILE) is a line of evidence in Parts 9-10; false: not read
+BULK_SHEET: 0
+BULK_P_CUTOFF: 0.05         # bulk change counts if P < this ...
+BULK_MIN_LOG2FC: 0.0        # ... and |log2FC| >= this, in the same direction as the single-cell KO
+BULK_KO_MAP: {}             # proteome KO -> bulk KO name, only if it is not the KO gene symbol
+REQUIRE_PPI: true           # Part 9 figures: only nodes with single-KO MS + PPI (the minimum node)
+
+# ======================================== PART 10: PERTURB-SEQ AS A FILTER ========================================
+RNA_FILTER_KEEP: [RNA not changed]   # RNA calls a node needs to stay; add "RNA too low" and/or "no RNA data"
+                                     # to keep nodes the Perturb-seq data cannot judge
+RNA_FILTER_STAT: P          # RNA "changed" for the filter: P = step-6 call (RNA P < RNA_P_CUTOFF);
+                            # FDR = RNA FDR < RNA_FILTER_FDR_CUTOFF (same direction, |log2FC| >= RNA_MIN_LOG2FC)
+RNA_FILTER_FDR_CUTOFF: 0.05 # used only with RNA_FILTER_STAT: FDR
+RNA_FILTER_E3: true         # true: E3 hits are filtered too; false: substrates only
+RNA_FILTER_REQUIRE_PPI: true   # Part 10 figures: only nodes with single-KO MS + PPI
+
+# ======================================== FIGURES ========================================
+SUB_TOP_N_PLOT: 50          # substrates per hub panel (tables keep all)
+LAYER_TOP_N: 50             # substrates per KO in the rings view
+E3_VIEW_TOP_N: 50           # E3-linked substrates per KO in the E3-mediated view
+E3_VIEW_HOME_ONLY: false    # true: each substrate gets one line, to its strongest-linked E3
+TREE_TOP_N: 50              # E3-linked substrates per KO in the tree view
+TREE_ORIENTATION: LR        # LR: KO left, branching right; TB: KO on top, branching down
+TREE_EDGE_STYLE: straight   # straight or elbow
+TREE_SHOW_OTHER_E3_LINKS: true   # also draw faint dotted lines to a substrate's other linked E3s
+TREE_HIDE_EMPTY_E3: false   # true: leave out E3s that have no substrate under them
+TREE_SLOT: 0.16             # tree: inches per leaf
+EVIDENCE_TREE_SLOT: 0.24    # tree: inches per leaf when node size shows evidence (step 7)
+
+LAYER_NODE_SIZE: 80         # node area (pt^2) for E3s and substrates
+EVIDENCE_SIZES: {1: 30, 2: 65, 3: 120}   # node area for 1, 2, 3 lines of evidence (step 7)
+COMBINED_SIZES: {1: 15, 2: 30, 3: 55, 4: 85, 5: 125}   # node area for 1-5 lines of evidence (Parts 9 and 10)
+NO_RING_KOS: [UBE2L3]       # step-7 network figures redrawn without the scRNA ring (after appendix A)
+NO_RING_ALL_KOS: false      # true: also redraw the all-KO panels without rings
+SHOW_RING_GUIDES: true      # faint circles along the E3 ring and the substrate ring
+SUBSTRATE_COLOR_MODE: single   # single = SUBSTRATE_COLOR; link = orange (STRING to KO) / purple (E3 only)
+SUBSTRATE_COLOR: '#D95F02'
+KO_LINK_COLOR: '#D95F02'
+NO_LINK_COLOR: '#3E8E7E'
+E3_LINK_COLOR: '#7570B3'
+UP_COLOR: black             # measured spokes, higher in KO
+DOWN_COLOR: black           # measured spokes, lower in KO
+STRING_EDGE_COLOR: black
+RING_GUIDE_COLOR: '#BDBDBD'
+RNA_OK_COLOR: '#1A9641'     # scRNA ring: green = not changed like the protein
+RNA_UP_COLOR: '#D7191C'     # scRNA ring: red = changed like the protein
+RNA_BORDER_LW: 1.8          # ring width (pt)
+RNA_RING_GAP: 1.0           # white gap between a node and its ring (pt)
+FONT_FAMILY: [Arial, DejaVu Sans]   # DejaVu only if Arial is missing
+SAVE_PNG: false             # PDFs are always written (vector, editable text)
+PNG_DPI: 300
+
+# ======================================== OUTPUT ========================================
+OUT_ROOT: results_PPI150v7.0.1
+RUN_NAME: null              # null = "<YYYY-MM-DD>_STRING<score>_<settings-id>"

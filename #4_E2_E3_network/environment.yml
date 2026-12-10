@@ -1,0 +1,12 @@
+# Versions used to produce the results in output/ (Windows 11, Anaconda, Python 3.12.7).
+name: e2e3net
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12.7
+  - numpy=1.26.4
+  - pandas=2.3.3
+  - matplotlib=3.9.2
+  - openpyxl=3.1.5     # reads the bulk Perturb-MS .xlsx (only with USE_BULK: true)
+  - pyyaml=6.0.3
+  - pytest

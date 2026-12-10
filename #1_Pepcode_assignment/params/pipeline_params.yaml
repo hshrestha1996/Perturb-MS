@@ -1,0 +1,66 @@
+# Pepcode assignment pipeline parameters.
+# All paths are relative to the repository root.
+# These values reproduce the original analysis notebook exactly.
+
+input:
+  # Median-normalized intensities of the 201 peptide-barcode rows (IDs ending in "AR"),
+  # copied verbatim from raw_protein_table by scripts/00_extract_barcode_input.py.
+  barcode_intensity: input/barcode_intensity_median_normalized.csv
+  # Full median-normalized protein table (not tracked by git; only needed by script 00).
+  raw_protein_table: input/raw/proteindf_raw_mediannormalizedv2.csv
+  # Barcode -> target map; the first four columns are used (Target_gene = b1_/b2_<GENE>).
+  barcode_map: input/barcode_matrix_peptide.csv
+  # Sample sheet; the index column is Samples_ori and LC/MS_analyze_order is a global injection order.
+  sample_meta: input/Perturb_MS_SCP_meta_v0.1.1.csv
+  # Carry-over-prone barcodes removed before QC (only the index is used).
+  # Regenerated exactly by scripts/01_detect_carryover_barcodes.py.
+  problematic_barcodes: input/problematic_barcode.csv
+  # Used only by scripts/04_ko_validation.py.
+  gene_to_accession: input/uniprotkb_Human_AND_reviewed_true_AND_m_2026_02_09_gene_to_Accession.csv
+  proteome: input/raw/Platecorrected_proteindatav4.csv   # not tracked by git (110 MB)
+
+output:
+  carryover_detection: output/01_carryover_detection
+  assignment: output/02_pepcode_assignment
+  parameter_sweep: output/03_parameter_sweep
+  ko_validation: output/04_ko_validation
+
+barcode_rows:
+  suffix: "AR"                      # peptide-barcode IDs end in ...AR
+
+plates:
+  first: 1
+  last: 27
+  exclude: [19]                     # plate 19 has no samples
+  column_pattern: "p{i}_protein"    # matched against sample column names
+
+qc:
+  max_detections_per_plate: 5       # keep the top-N signals per barcode per plate after carry-over cleanup
+  intensity_percentile_cutoff: 10   # remove the bottom 10% of all log2 barcode values
+
+null_model:
+  min_values: 4                     # barcodes with fewer detections are not modelled (z = NaN)
+  dip_p_bimodal: 0.05               # dip-test P < 0.05 -> bimodal by dip test
+  dip_p_unimodal: 0.95              # dip-test P > 0.95 -> unimodal regardless of Ashman's D
+  ashman_d_bimodal: 3.0             # Ashman's D > 3 -> bimodal by Ashman's D
+  ashman_gmm_random_state: 42       # 2-component GMM (full covariance) used for Ashman's D
+  gmm_random_state: 0               # 1- and 2-component GMMs (diagonal covariance) used for the fits
+  gmm_reg_covar: 1.0e-4             # regularization of the 2-component fits
+  peak_separation_rescue_log2: 3    # bimodal barcodes with peak separation < 3 log2 are modelled as unimodal
+  sd_clip: [0.5, 1.0]               # SD of the null model is clipped to this range before z-scaling
+
+assignment:
+  noise_z: -2                       # z-scores below this are removed as noise
+  deltaz_threshold: -2              # signals more than 2 z below the reference signal are removed
+
+carryover_detection:
+  min_consecutive_pairs: 3          # flag barcodes detected in >= 3 consecutive injection pairs
+
+parameter_sweep:
+  noise_range: [-3.0, 0.0, 0.5]     # np.arange(start, stop, step)
+  deltaz_range: [-3.0, 0.0, 0.5]
+
+ko_validation:
+  missing_target_value: 0           # unquantified target protein in a KO sample is set to 0
+  missing_ntc_value_all: 0.0        # missing NTC mean, all single-KO samples
+  missing_ntc_value_filtered: 0.05  # missing NTC mean, samples with target < proteome mean
